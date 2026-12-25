@@ -78,7 +78,7 @@ start_vnc() {
   if ! up x11vnc; then
     setsid nohup x11vnc -display "$DISPLAY_NUM" -forever -shared \
       -rfbport "$VNC_PORT" -nopw -noshm -noxdamage \
-      -cursor none -quiet \
+      -cursor most -quiet \
       >"$LOG_DIR/x11vnc.log" 2>&1 </dev/null &
   fi
   wait_port "$VNC_PORT" && log "x11vnc :$VNC_PORT" || { log "x11vnc FALHOU"; tail -n 5 "$LOG_DIR/x11vnc.log"; return 1; }
