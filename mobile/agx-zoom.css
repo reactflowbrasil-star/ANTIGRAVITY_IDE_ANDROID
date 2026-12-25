@@ -1,0 +1,7 @@
+/* AGX: allow pinch zoom gestures on mobile */
+html, body {
+  touch-action: pinch-zoom !important;
+}
+#noVNC_container, #noVNC_container canvas {
+  touch-action: pinch-zoom !important;
+}

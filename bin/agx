@@ -84,7 +84,17 @@ start_vnc() {
   wait_port "$VNC_PORT" && log "x11vnc :$VNC_PORT" || { log "x11vnc FALHOU"; tail -n 5 "$LOG_DIR/x11vnc.log"; return 1; }
 }
 
+install_touch_ui() {
+  local src="$HOME/ag-ide/mobile/agx-touch.js"
+  [ -r "$src" ] || return 0
+  cp -f "$src" /usr/share/novnc/agx-touch.js 2>/dev/null || true
+  if ! grep -q 'agx-touch.js' /usr/share/novnc/vnc.html 2>/dev/null; then
+    sed -i 's#</body>#<script src="agx-touch.js"></script>\n</body>#' /usr/share/novnc/vnc.html 2>/dev/null || true
+  fi
+}
+
 start_web() {
+  install_touch_ui
   if ! up websockify; then
     setsid nohup websockify --web=/usr/share/novnc "$WEB_PORT" localhost:"$VNC_PORT" \
       >"$LOG_DIR/websockify.log" 2>&1 </dev/null &

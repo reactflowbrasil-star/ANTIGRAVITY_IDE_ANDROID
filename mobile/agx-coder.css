@@ -1,0 +1,84 @@
+/* AGX Coder Mobile UI: dark IDE-like chrome, bottom dock, big touch targets. */
+:root {
+  --agx-bg: #0d1117;
+  --agx-panel: #161b22;
+  --agx-line: #30363d;
+  --agx-text: #e6edf3;
+  --agx-dim: #8b949e;
+  --agx-accent: #2f81f7;
+  --agx-accent-2: #3fb950;
+  --agx-dock-h: 58px;
+}
+html, body { background: var(--agx-bg) !important; color: var(--agx-text); }
+#noVNC_container { background: #000 !important; }
+
+/* hide distracting default chrome */
+#noVNC_control_bar_anchor { display: none !important; }
+.noVNC_logo, #noVNC_control_bar_handle { display: none !important; }
+#noVNC_status { top: 0 !important; border-radius: 0 !important; font-size: 12px !important; }
+#noVNC_transition { background: rgba(13,17,23,.92) !important; }
+
+/* top slim IDE bar */
+#noVNC_status {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 60;
+  background: var(--agx-panel) !important;
+  border-bottom: 1px solid var(--agx-line);
+  padding: 6px 10px; min-height: 30px; color: var(--agx-text) !important;
+  text-shadow: none !important;
+}
+
+/* reserve space for bars so the IDE is never hidden */
+#noVNC_container { padding: 34px 0 calc(var(--agx-dock-h) + 8px) !important; box-sizing: border-box; }
+#noVNC_container canvas { display: block; margin: 0 auto; }
+
+/* bottom dock */
+#agx-dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
+  height: var(--agx-dock-h); display: flex; align-items: stretch; gap: 4px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(22,27,34,.97);
+  border-top: 1px solid var(--agx-line);
+  backdrop-filter: blur(8px);
+}
+#agx-dock button {
+  flex: 1 1 0; min-width: 0; border: 1px solid var(--agx-line); border-radius: 10px;
+  background: #21262d; color: var(--agx-text); font: 600 13px/1 system-ui, sans-serif;
+  padding: 6px 2px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 4px; -webkit-tap-highlight-color: transparent;
+}
+#agx-dock button:active { background: var(--agx-accent); border-color: var(--agx-accent); }
+#agx-dock button svg { width: 20px; height: 20px; fill: currentColor; }
+#agx-dock .agx-accent { color: #fff; background: var(--agx-accent); border-color: var(--agx-accent); }
+#agx-dock .agx-ok { color: #fff; background: #238636; border-color: #238636; }
+
+/* code-toolbar strip for arrows above the dock */
+#agx-arrows {
+  position: fixed; right: 8px; bottom: calc(var(--agx-dock-h) + 8px); z-index: 70;
+  display: none; grid-template-columns: repeat(3, 44px); gap: 6px;
+}
+#agx-arrows.agx-show { display: grid; }
+#agx-arrows button {
+  width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--agx-line);
+  background: rgba(22,27,34,.96); color: var(--agx-text); font-size: 18px;
+  -webkit-tap-highlight-color: transparent;
+}
+#agx-arrows button:active { background: var(--agx-accent); }
+
+/* panels (clipboard/keys/settings) full-width drawers */
+.noVNC_panel {
+  position: fixed !important; left: 8px !important; right: 8px !important;
+  top: auto !important; bottom: calc(var(--agx-dock-h) + 10px) !important;
+  width: auto !important; max-height: 60vh; overflow: auto;
+  background: var(--agx-panel) !important; border: 1px solid var(--agx-line) !important;
+  border-radius: 14px !important; color: var(--agx-text) !important; z-index: 90 !important;
+}
+.noVNC_panel .noVNC_heading { font-size: 14px !important; }
+#noVNC_clipboard_text { width: 100% !important; box-sizing: border-box; font-size: 14px; }
+
+/* modals fit phone width */
+.noVNC_center, #noVNC_connect_dlg {
+  width: auto !important; left: 8px !important; right: 8px !important; max-width: 420px;
+  margin-left: auto; margin-right: auto;
+}
+input[type="button"], .noVNC_submit { min-height: 40px; }
+.noVNC_center input[type="text"], .noVNC_center input[type="password"] { font-size: 16px; }
