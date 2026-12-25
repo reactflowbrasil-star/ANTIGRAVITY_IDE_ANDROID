@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+DISPLAY_NUM="${AGX_DISPLAY:-:99}"
+SCREEN_W="${AGX_W:-720}"
+SCREEN_H="${AGX_H:-1600}"
+VNC_PORT="${AGX_VNC_PORT:-5900}"
+WEB_PORT="${AGX_WEB_PORT:-6080}"
+IDE_DIR="/opt/antigravity-ide-real/Antigravity IDE"
+IDE_DATA="${AGX_DATA:-$HOME/.config/AntigravityIDE}"
+LOG_DIR="/tmp/agx-logs"
+
+mkdir -p "$LOG_DIR" "$IDE_DATA"
+
+log() { printf '[agx] %s\n' "$*"; }
+up() { pgrep -x "$1" >/dev/null 2>&1; }
+
+wait_port() {
+  local port="$1" i
+  for i in $(seq 1 50); do
+    timeout 1 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2>/dev/null && return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+start_x() {
+  if ! up Xvfb; then
+    setsid nohup Xvfb "$DISPLAY_NUM" -screen 0 "${SCREEN_W}x${SCREEN_H}x24" -nolisten tcp \
+      >"$LOG_DIR/xvfb.log" 2>&1 </dev/null &
+    for i in $(seq 1 50); do
+      [ -S "/tmp/.X11-unix/X${DISPLAY_NUM#:}" ] && break
+      sleep 0.1
+    done
+    log "Xvfb ${SCREEN_W}x${SCREEN_H}"
+  fi
+  export DISPLAY="$DISPLAY_NUM"
+  if ! up openbox; then
+    setsid nohup openbox >"$LOG_DIR/openbox.log" 2>&1 </dev/null &
+    sleep 1
+    log "openbox"
+  fi
+}
+
+maximize() {
+  export DISPLAY="$DISPLAY_NUM"
+  local win
+  win=$(xdotool search --onlyvisible --name 'Antigravity IDE' 2>/dev/null | head -n1)
+  [ -z "$win" ] && win=$(xdotool search --onlyvisible --name '.' 2>/dev/null | head -n1)
+  if [ -n "$win" ]; then
+    xdotool windowmove "$win" 0 0 2>/dev/null
+    xdotool windowsize "$win" "$SCREEN_W" "$SCREEN_H" 2>/dev/null
+    xdotool windowactivate "$win" 2>/dev/null
+    log "janela $win em ${SCREEN_W}x${SCREEN_H}"
+  else
+    log "aviso: janela do IDE nao encontrada"
+  fi
+}
+
+start_ide() {
+  export DISPLAY="$DISPLAY_NUM"
+  if ! up antigravity-ide; then
+    ( cd "$IDE_DIR" && setsid nohup ./antigravity-ide \
+        --no-sandbox --disable-gpu --disable-dev-shm-usage \
+        --user-data-dir="$IDE_DATA" >"$LOG_DIR/ide.log" 2>&1 </dev/null & )
+    for i in $(seq 1 80); do
+      xdotool search --onlyvisible --name 'Antigravity IDE' >/dev/null 2>&1 && break
+      sleep 0.5
+    done
+    log "IDE iniciado"
+  fi
+  sleep 1
+  maximize
+}
+
+start_vnc() {
+  export DISPLAY="$DISPLAY_NUM"
+  if ! up x11vnc; then
+    setsid nohup x11vnc -display "$DISPLAY_NUM" -forever -shared \
+      -rfbport "$VNC_PORT" -nopw -noshm -noxdamage \
+      -cursor none -quiet \
+      >"$LOG_DIR/x11vnc.log" 2>&1 </dev/null &
+  fi
+  wait_port "$VNC_PORT" && log "x11vnc :$VNC_PORT" || { log "x11vnc FALHOU"; tail -n 5 "$LOG_DIR/x11vnc.log"; return 1; }
+}
+
+start_web() {
+  if ! up websockify; then
+    setsid nohup websockify --web=/usr/share/novnc "$WEB_PORT" localhost:"$VNC_PORT" \
+      >"$LOG_DIR/websockify.log" 2>&1 </dev/null &
+  fi
+  wait_port "$WEB_PORT" && log "noVNC http://127.0.0.1:$WEB_PORT/vnc.html" || { log "websockify FALHOU"; tail -n 5 "$LOG_DIR/websockify.log"; return 1; }
+}
+
+stop_all() {
+  pkill -x antigravity-ide 2>/dev/null
+  pkill -x websockify 2>/dev/null
+  pkill -x x11vnc 2>/dev/null
+  pkill -x openbox 2>/dev/null
+  pkill -x Xvfb 2>/dev/null
+  sleep 2
+  log "parado"
+}
+
+status() {
+  local rc=0 p
+  for p in Xvfb openbox antigravity-ide x11vnc websockify; do
+    if up "$p"; then printf '  %-16s up\n' "$p"; else printf '  %-16s DOWN\n' "$p"; rc=1; fi
+  done
+  if timeout 3 curl -s -o /dev/null "http://127.0.0.1:$WEB_PORT/vnc.html" 2>/dev/null; then
+    printf '  %-16s ok\n' novnc
+  else
+    printf '  %-16s DOWN\n' novnc; rc=1
+  fi
+  export DISPLAY="$DISPLAY_NUM"
+  local w
+  w=$(xdotool search --onlyvisible --name 'Antigravity IDE' 2>/dev/null | head -n1)
+  if [ -n "$w" ]; then
+    printf '  %-16s %s (%s)\n' janela "$w" "$(xwininfo -id "$w" 2>/dev/null | awk '/Width|Height/{printf "%s ", $2}')"
+  fi
+  return $rc
+}
+
+case "${1:-start}" in
+  start)     start_x; start_ide; start_vnc; start_web; log "pronto: http://127.0.0.1:$WEB_PORT/vnc.html" ;;
+  stop)      stop_all ;;
+  restart)   stop_all; "$0" start ;;
+  status)    status ;;
+  fullscreen) maximize ;;
+  *) echo "uso: agx {start|stop|restart|status|fullscreen}" >&2; exit 2 ;;
+esac
