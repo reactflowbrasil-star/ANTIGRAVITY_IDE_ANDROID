@@ -1,12 +1,15 @@
 /* AGX touch layer
-   - 1 finger: cursor follows finger (rendered above it) + tap = click
-   - 2 fingers: pinch zoom implemented inside noVNC (changes display.scale),
-     so it works regardless of browser pinch-zoom support. */
+   - 1 finger drag: cursor follows finger (offset above it)
+   - 1 tap: left click
+   - 2 quick taps: right click at that point
+   - 2 fingers: pinch zoom (display.scale) */
 (function () {
   'use strict';
   var DRIFT = 6;
-  var LONG_MS = 550;
-  var OFFSET_Y = 56;      /* device px above the finger */
+  var TAP_MS = 300;
+  var DBL_MS = 320;
+  var OFFSET_Y = 56;
+  var lastTapAt = 0;
 
   function findRfb() {
     return (window.UI && window.UI.rfb) || window.rfb || null;
@@ -15,13 +18,10 @@
     return (rfb && rfb._canvas) || document.querySelector('#noVNC_container canvas');
   }
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
-
   function toViewport(canvas, cx, cy) {
-    /* CSS px inside canvas -> viewport px (what rfb._sendMouse expects) */
     var r = canvas.getBoundingClientRect();
-    var x = (cx - r.left);
-    var y = (cy - r.top);
-    return { x: Math.round(x), y: Math.round(y - OFFSET_Y * (canvas.width / (r.width || canvas.width))) };
+    var k = canvas.width / (r.width || canvas.width);
+    return { x: Math.round(cx - r.left), y: Math.round(cy - r.top - OFFSET_Y * k) };
   }
 
   function inject() {
@@ -31,11 +31,13 @@
     canvas.__agxTouch = true;
     canvas.style.touchAction = 'none';
 
-    var start = 0, moved = false, down = false, lastMove = 0, lastX = null, lastY = null;
-    var pinch = null;
+    var start = 0, moved = false, down = false, lastMove = 0;
+    var lastX = null, lastY = null, pinch = null, lastTapPos = null;
 
-    function send(p, mask) {
-      try { rfb._sendMouse(p.x, p.y, mask); } catch (_) {}
+    function send(p, mask) { try { rfb._sendMouse(p.x, p.y, mask); } catch (_) {} }
+    function clickAt(p, mask) {
+      send(p, mask);
+      setTimeout(function () { send(p, 0); }, 40);
     }
 
     canvas.addEventListener('touchstart', function (e) {
@@ -52,8 +54,8 @@
         return;
       }
       if (e.touches.length !== 1) return;
-      start = Date.now(); moved = false; down = true; lastX = null; lastY = null;
       var t = e.touches[0];
+      start = Date.now(); moved = false; down = true; lastX = null; lastY = null;
       send(toViewport(canvas, t.clientX, t.clientY), 0);
     }, { passive: false, capture: true });
 
@@ -64,8 +66,7 @@
         if (!d) return;
         var a = e.touches[0], b = e.touches[1];
         var dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
-        var f = dist / pinch.dist;
-        var next = clamp(pinch.scale0 * f, 0.10, 8);
+        var next = clamp(pinch.scale0 * (dist / pinch.dist), 0.1, 8);
         if (Math.abs(next - d.scale) > 1e-4) d.scale = next;
         return;
       }
@@ -86,13 +87,22 @@
       if (pinch) { if (e.touches.length === 0) pinch = null; return; }
       if (!down) return;
       down = false;
-      var held = Date.now() - start;
       var t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
-      if (held < LONG_MS && !moved) {
-        var p = toViewport(canvas, t.clientX, t.clientY);
-        send(p, 1);
-        setTimeout(function () { send(p, 0); }, 30);
+      var held = Date.now() - start;
+      var p = toViewport(canvas, t.clientX, t.clientY);
+      if (held > 600) return;              /* long press: nothing (future menu) */
+      if (moved) return;                   /* drag: no click */
+      var now = Date.now();
+      var near = lastTapPos &&
+        Math.abs(t.clientX - lastTapPos.cx) < 30 && Math.abs(t.clientY - lastTapPos.cy) < 30;
+      if (now - lastTapAt < DBL_MS && near) {
+        /* second tap -> right click */
+        lastTapAt = 0; lastTapPos = null;
+        clickAt(p, 4);
+      } else {
+        lastTapAt = now; lastTapPos = { cx: t.clientX, cy: t.clientY };
+        clickAt(p, 1);
       }
     }, { passive: false, capture: true });
 
